@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Mpesa;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class PaymentController extends Controller
 {
@@ -18,25 +20,24 @@ class PaymentController extends Controller
         $Amount = $amount;
         $PartyA = $phoneNumber;
         $PartyB = 174379;
-        $PhoneNumber = $phoneNumber;
-        $CallBackURL = "https://example.com/callback";
+        $CallBackURL = "https://d027c5d91957.ngrok-free.app/Payment/callback";
         $AccountReference = "CompanyXLTD";
         $TransactionDesc = "Payment of X";
         $Remarks = "Payment of X";
 
         $stkPushSimulation = $mpesa->STKPushSimulation(
-            $Timestamp,
+            $BusinessShortCode,
             $LipaNaMpesaPasskey,
-            $BusinessShortCode, 
             $TransactionType, 
             $Amount, 
             $PartyA, 
             $PartyB, 
-            $PhoneNumber, 
+            $phoneNumber,
             $CallBackURL, 
             $AccountReference, 
             $TransactionDesc, 
-            $Remarks
+            $Remarks, 
+            
 
         );
         return $stkPushSimulation;
@@ -45,11 +46,53 @@ class PaymentController extends Controller
 
     public function initiatePayment(Request $request)
     {
-        $phoneNumber = $request->input('phoneNumber');
         $amount = $request->input('amount');
+        $phoneNumber = $request->input('phone');
+
+        if(substr($phoneNumber, 0, 1) == '0'){
+            $phoneNumber = '254'.substr($phoneNumber, 1);
+        }
 
         $response = $this->stkPush($phoneNumber, $amount);
+        $response_decoded = json_decode($response, true);
+        $merchantRequestID = $response_decoded['MerchantRequestID'] ?? null;
+        $checkoutRequestID = $response_decoded['CheckoutRequestID'] ?? null;
+        $responseCode= $response_decoded['ResponseCode'] ?? null;
+        $responseDesc= $response_decoded['ResponseDescription'] ?? null;
 
-        return response()->json($response);
+        if ($responseCode != "0") {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'STK Push initiation failed: ' . $responseDesc
+            ], 500);
+        }
+        else{
+            Mpesa::create([
+                'user_id' =>'2',
+                'MerchantRequestID' => $merchantRequestID,
+                'CheckoutRequestID' => $checkoutRequestID,
+                'ResultCode' => $responseCode,
+                'ResultDesc' => $responseDesc,
+                'phone_number' => $phoneNumber,
+                'amount' => $amount,
+                'status' => 'pending',
+            ]);
+
+            return back()->with('success', 'Payment initiated successfully. Please complete the payment on your phone.');
+        }
+    }
+
+    public function handleCallback(Request $request)
+    {
+        $callbackData = $request->all();
+
+        return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Success']);
+    }
+
+    public function paymentStatus(Request $request)
+    {
+        $statusData = $request->all();
+
+        return response()->json(['status' => 'received']);
     }
 }

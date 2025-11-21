@@ -20,7 +20,7 @@
             
             <div>
                 <label for="phone">Phone Number:</label> <br>
-                <input class="border-2 border-gray-200 focus-ring-dark mb-5" type="text" id="phone" name="phone" required>
+                <input class="border-2 border-gray-200 focus-ring-dark mb-5" type="text" id="phoneNumber" name="phone" required>
             </div>
             
             <div class="flex gap-7">
